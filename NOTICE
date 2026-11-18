@@ -1,0 +1,11 @@
+Balearic
+Copyright 2026 The Balearic authors
+
+Licensed under the Apache License, Version 2.0.
+
+Third-party components:
+- Shizuku API (dev.rikka.shizuku:api, :provider) — MIT License, Copyright (c) 2021 RikkaW
+- Ktor (io.ktor) — Apache License 2.0, JetBrains s.r.o.
+- kotlinx.coroutines — Apache License 2.0, JetBrains s.r.o.
+- SLF4J (slf4j-nop) — MIT License, QOS.ch
+Runtime requirement (installed separately, not bundled): Shizuku app — Apache License 2.0.

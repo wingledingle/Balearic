@@ -1,0 +1,3 @@
+<resources>
+    <string name="a11y_description">Lets AI agents connected to Balearic read the screen and perform taps, swipes and typing. Only enable this on a dedicated test device.</string>
+</resources>

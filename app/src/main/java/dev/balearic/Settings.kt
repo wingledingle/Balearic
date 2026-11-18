@@ -1,0 +1,48 @@
+package dev.balearic
+
+import android.content.Context
+import android.content.SharedPreferences
+import java.security.SecureRandom
+
+/** Permission tiers: each tool declares the minimum tier it needs. */
+enum class Tier(val level: Int, val label: String) {
+    OBSERVE(1, "Observe (screen + UI tree only)"),
+    INTERACT(2, "Interact (+ taps, typing, launching apps)"),
+    INSTALL(3, "Install (+ install/uninstall, logs, files, tests)"),
+    FULL(4, "Full (+ raw shell)");
+}
+
+object Settings {
+    private lateinit var p: SharedPreferences
+
+    fun init(ctx: Context) {
+        p = ctx.getSharedPreferences("balearic", Context.MODE_PRIVATE)
+        if (p.getString("token", null).isNullOrEmpty()) regenerateToken()
+    }
+
+    var port: Int
+        get() = p.getInt("port", 8765)
+        set(v) = p.edit().putInt("port", v).apply()
+
+    val token: String get() = p.getString("token", "")!!
+
+    fun regenerateToken(): String {
+        val bytes = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        val t = bytes.joinToString("") { "%02x".format(it) }
+        p.edit().putString("token", t).apply()
+        return t
+    }
+
+    var tier: Tier
+        get() = Tier.entries.firstOrNull { it.name == p.getString("tier", null) } ?: Tier.FULL
+        set(v) = p.edit().putString("tier", v.name).apply()
+
+    /** Only accept connections from Tailscale (100.64.0.0/10, fd7a:115c:a1e0::/48) and localhost. */
+    var tailscaleOnly: Boolean
+        get() = p.getBoolean("tailscale_only", true)
+        set(v) = p.edit().putBoolean("tailscale_only", v).apply()
+
+    var autostart: Boolean
+        get() = p.getBoolean("autostart", true)
+        set(v) = p.edit().putBoolean("autostart", v).apply()
+}
