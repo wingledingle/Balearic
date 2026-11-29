@@ -47,6 +47,18 @@ object Settings {
         get() = p.getBoolean("enabled", true)
         set(v) = p.edit().putBoolean("enabled", v).apply()
 
+    /** Sandbox file access and protect the owner's apps (see tools/Guard.kt). On by default. */
+    var protectFiles: Boolean
+        get() = p.getBoolean("protect_files", true)
+        set(v) = p.edit().putBoolean("protect_files", v).apply()
+
+    /** Packages an agent installed through Balearic: safe to uninstall/clear. */
+    val agentPackages: Set<String> get() = p.getStringSet("agent_packages", emptySet())!!
+
+    fun addAgentPackage(pkg: String) {
+        p.edit().putStringSet("agent_packages", agentPackages + pkg).apply()
+    }
+
     var autostart: Boolean
         get() = p.getBoolean("autostart", true)
         set(v) = p.edit().putBoolean("autostart", v).apply()

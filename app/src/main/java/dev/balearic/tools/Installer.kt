@@ -51,6 +51,7 @@ object Installer {
             val flags = "-r -t -d" + if (grant) " -g" else ""
             val r = Shell.run("pm install $flags -S ${apk.length()}", stdin = apk, timeoutMs = 240_000)
             if (!r.text.contains("Success")) throw ToolError("pm install failed (exit ${r.code}): ${r.text.trim()}")
+            packageOf(apk)?.let { dev.balearic.Settings.addAgentPackage(it) }
             return "Installed ${packageOf(apk) ?: apk.name}: ${r.text.trim()}"
         }
         return sessionInstall(apk)

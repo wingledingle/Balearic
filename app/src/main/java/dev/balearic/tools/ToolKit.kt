@@ -72,7 +72,9 @@ object Tools {
 
     init { ToolDefs.registerAll() }
 
-    fun enabled(): List<Tool> = all.values.filter { it.tier.level <= Settings.tier.level }
+    fun enabled(): List<Tool> = all.values.filter {
+        it.tier.level <= Settings.tier.level && !(it.name == "shell" && Settings.protectFiles)
+    }
 
     suspend fun call(name: String, args: JSONObject, caller: String): ToolResult {
         val t = all[name] ?: return ToolResult.error("unknown tool '$name'")

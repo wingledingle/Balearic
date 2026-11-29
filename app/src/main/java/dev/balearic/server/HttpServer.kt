@@ -5,7 +5,9 @@ import dev.balearic.Net
 import dev.balearic.Settings
 import dev.balearic.Tier
 import dev.balearic.shell.Shell
+import dev.balearic.tools.Guard
 import dev.balearic.tools.Installer
+import dev.balearic.tools.ToolError
 import dev.balearic.tools.Tools
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -116,6 +118,9 @@ object HttpServer {
     private suspend fun PipelineContext<Unit, ApplicationCall>.upload() {
         val caller = guard(Tier.INSTALL) ?: return
         val q = call.request.queryParameters
+        try { q["dest"]?.let { Guard.checkPath(it) } } catch (e: ToolError) {
+            return call.respondText(e.message ?: "forbidden", status = HttpStatusCode.Forbidden)
+        }
         val name = (call.parameters["name"] ?: q["name"] ?: "upload-${System.currentTimeMillis()}.apk").replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifEmpty { "upload.bin" }
         Installer.pruneUploads()
         val f = File(Installer.uploadsDir(), name)
@@ -144,6 +149,9 @@ object HttpServer {
     private suspend fun PipelineContext<Unit, ApplicationCall>.download() {
         guard(Tier.INSTALL) ?: return
         val path = call.request.queryParameters["path"] ?: return call.respondText("path required", status = HttpStatusCode.BadRequest)
+        try { Guard.checkPath(path) } catch (e: ToolError) {
+            return call.respondText(e.message ?: "forbidden", status = HttpStatusCode.Forbidden)
+        }
         val f = File(path)
         call.response.header("Content-Disposition", "attachment; filename=\"${f.name}\"")
         if (f.isFile && f.canRead()) return call.respondFile(f)

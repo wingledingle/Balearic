@@ -17,6 +17,7 @@ object AutoSetup {
             "appops set $pkg RUN_ANY_IN_BACKGROUND allow",
             "dumpsys deviceidle whitelist +$pkg",
             "settings put global stay_on_while_plugged_in 7",
+            "mkdir -p /sdcard/Balearic",
             "settings put system screen_off_timeout 1800000",
             // Enable our accessibility service without touching others already enabled.
             "cur=\$(settings get secure enabled_accessibility_services); case \"\$cur\" in *$a11y*) ;; null|'') settings put secure enabled_accessibility_services $a11y ;; *) settings put secure enabled_accessibility_services \"\$cur:$a11y\" ;; esac; settings put secure accessibility_enabled 1",

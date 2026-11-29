@@ -113,6 +113,7 @@ HTTP endpoints:
 
 ## Safety controls
 
+- **Protect my files** (on by default): agents can only read and write files under `/sdcard/Balearic`, `/data/local/tmp`, or a debug app's own data. They can only uninstall, wipe or stress-test apps that an agent installed or that are debug builds. The raw `shell` tool is switched off. This does **not** stop an agent from opening your Gallery or Files app and tapping *Delete*; it keeps agents honest, it doesn't make them harmless.
 - **Tailscale-only** (on by default): only connections from `100.64.0.0/10` and localhost are accepted.
 - **Bearer token** on every endpoint, compared in constant time. *Regenerate token* disconnects every agent.
 - **Permission tier** selector: each tool above the chosen tier is hidden and refused.

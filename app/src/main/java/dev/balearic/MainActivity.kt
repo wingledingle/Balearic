@@ -97,6 +97,11 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, c -> Settings.tailscaleOnly = c }
         })
         col.addView(CheckBox(this).apply {
+            text = "Protect my files (agents only use /sdcard/Balearic; can't uninstall or wipe your apps; no raw shell)"
+            isChecked = Settings.protectFiles
+            setOnCheckedChangeListener { _, c -> Settings.protectFiles = c; AuditLog.add("protect files -> $c") }
+        })
+        col.addView(CheckBox(this).apply {
             text = "Start automatically on boot"; isChecked = Settings.autostart
             setOnCheckedChangeListener { _, c -> Settings.autostart = c }
         })
@@ -148,7 +153,7 @@ class MainActivity : Activity() {
             append("${if (ts != null) ok else no} Tailscale ${ts ?: "not connected — open Tailscale app"}\n")
             append("${if (a11y) ok else no} Accessibility ${if (a11y) "on" else "off — run Auto-setup or enable manually"}\n")
             append("${if (sh == "ready") ok else no} Shizuku  $sh\n")
-            append("  Tier     ${Settings.tier.name}\n")
+            append("  Tier     ${Settings.tier.name}${if (Settings.protectFiles) " · files protected" else " · FILES UNPROTECTED"}\n")
             append("  URL      ${baseUrl()}/mcp\n")
             append("  Token    ${Settings.token.take(6)}…  (copy below)\n")
         }

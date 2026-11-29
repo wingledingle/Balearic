@@ -92,7 +92,8 @@ object ToolDefs {
                 .put("battery_pct", bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY))
                 .put("charging", bm.isCharging).put("screen_on", pm.isInteractive)
                 .put("accessibility", Device.a11y != null).put("privileged_shell", Shell.state())
-                .put("tier", Settings.tier.name).put("addresses", Net.addresses().joinToString())
+                .put("tier", Settings.tier.name).put("protect_files", Settings.protectFiles)
+                .put("sandbox_dir", if (Settings.protectFiles) Guard.SANDBOX else "(unrestricted)").put("addresses", Net.addresses().joinToString())
                 .put("balearic_version", BuildConfig.VERSION_NAME).toString(2))
         }
 
@@ -291,7 +292,7 @@ object ToolDefs {
             bool("grant", "Grant all runtime permissions (default true)"), bool("launch", "Launch after install")) { a ->
             val f = when {
                 a.optString("url").isNotEmpty() -> Installer.download(a.getString("url"))
-                a.optString("path").isNotEmpty() -> File(a.getString("path")).let { src ->
+                a.optString("path").isNotEmpty() -> File(a.getString("path").also { Guard.checkPath(it) }).let { src ->
                     if (src.canRead()) src else {
                         // Not readable by the app (e.g. /data/local/tmp): let the shell install it in place.
                         val flags = "-r -t -d" + if (a.optBoolean("grant", true)) " -g" else ""
@@ -309,11 +310,13 @@ object ToolDefs {
         }
 
         tool("uninstall", Tier.INSTALL, "Uninstall an app.", str("package", "Package name"), required = listOf("package")) { a ->
-            ToolResult.text(Shell.run("pm uninstall ${pkg(a)}").text.trim())
+            val p = pkg(a); Guard.checkPackage(p)
+            ToolResult.text(Shell.run("pm uninstall $p").text.trim())
         }
 
         tool("clear_data", Tier.INSTALL, "Wipe an app's data (fresh-install state).", str("package", "Package name"), required = listOf("package")) { a ->
-            ToolResult.text(Shell.run("pm clear ${pkg(a)}").text.trim())
+            val p = pkg(a); Guard.checkPackage(p)
+            ToolResult.text(Shell.run("pm clear $p").text.trim())
         }
 
         tool("grant_permission", Tier.INSTALL, "Grant or revoke a runtime permission.",
@@ -387,7 +390,7 @@ object ToolDefs {
         tool("run_monkey", Tier.INSTALL, "Random-input stress test on one app; reports crashes/ANRs.",
             str("package", "Package"), int("events", "Default 500"), int("seed", "Random seed for reproducibility"),
             int("throttle_ms", "Delay between events (default 50)"), required = listOf("package")) { a ->
-            val p = pkg(a)
+            val p = pkg(a); Guard.checkPackage(p)
             val seed = a.optIntOrNull("seed") ?: (1..99999).random()
             val r = Shell.run("monkey -p $p -s $seed --throttle ${a.optInt("throttle_ms", 50)} --pct-syskeys 0 -v ${a.optInt("events", 500)}", timeoutMs = 900_000)
             val crashed = r.text.contains("// CRASH") || r.text.contains("// NOT RESPONDING")
@@ -405,6 +408,7 @@ object ToolDefs {
             str("path", "Absolute path"), str("run_as", "Read as this debuggable app (for /data/data/<pkg>/...)"), int("max_bytes", "Default 100000"),
             required = listOf("path")) { a ->
             val path = a.reqStr("path"); val max = a.optInt("max_bytes", 100_000)
+            Guard.checkPath(path, a.optString("run_as").ifEmpty { null })
             val ra = a.optString("run_as").takeIf { it.isNotEmpty() }?.let { if (!PKG_RE.matches(it)) throw ToolError("bad run_as"); "run-as $it " } ?: ""
             val r = Shell.run("${ra}head -c $max ${q(path)}", maxBytes = max + 1024)
             if (r.ok) ToolResult.text(r.text) else ToolResult.error(r.text)
@@ -414,6 +418,7 @@ object ToolDefs {
 
         tool("shell", Tier.FULL, "Run a shell command with adb-shell privileges (am, pm, dumpsys, settings, cmd, input, run-as, ...). Output is stdout+stderr.",
             str("command", "sh -c command line"), int("timeout_s", "Default 60"), required = listOf("command")) { a ->
+            Guard.checkShell()
             val r = Shell.run(a.reqStr("command"), timeoutMs = a.optLong("timeout_s", 60) * 1000, maxBytes = 1 shl 20)
             val t = tail(r.text, 60_000) + "\n[exit ${if (r.timedOut) "TIMEOUT" else r.code}]"
             if (r.ok) ToolResult.text(t) else ToolResult.error(t)
