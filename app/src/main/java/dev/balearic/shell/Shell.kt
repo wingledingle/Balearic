@@ -29,6 +29,7 @@ class ShellUnavailable(msg: String) : Exception(msg)
 object Shell {
     @Volatile private var svc: IShellService? = null
     @Volatile private var binding = false
+    @Volatile private var bindingSince = 0L
     private val main = Handler(Looper.getMainLooper())
 
     private val args by lazy {
@@ -71,8 +72,10 @@ object Shell {
     }
 
     fun ensureBound() {
-        if (available || binding || !hasPermission()) return
+        if (available || !hasPermission()) return
+        if (binding && System.currentTimeMillis() - bindingSince < 10_000) return
         binding = true
+        bindingSince = System.currentTimeMillis()
         main.post {
             runCatching { Shizuku.bindUserService(args, conn) }.onFailure { binding = false }
         }

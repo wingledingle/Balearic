@@ -3,6 +3,7 @@ package dev.balearic.server
 import dev.balearic.AuditLog
 import dev.balearic.Net
 import dev.balearic.Settings
+import dev.balearic.Tier
 import dev.balearic.shell.Shell
 import dev.balearic.tools.Installer
 import dev.balearic.tools.Tools
@@ -20,6 +21,7 @@ import io.ktor.server.response.header
 import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondFile
 import io.ktor.server.response.respondText
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
@@ -54,6 +56,7 @@ object HttpServer {
                     if (resp == null) call.respondText("", status = HttpStatusCode.Accepted)
                     else call.respondText(resp, ContentType.Application.Json)
                 }
+                delete("/mcp") { call.respondText("stateless server", status = HttpStatusCode.MethodNotAllowed) }
                 get("/mcp") { call.respondText("SSE stream not supported; POST JSON-RPC", status = HttpStatusCode.MethodNotAllowed) }
                 get("/api/tools") {
                     guard() ?: return@get
@@ -89,8 +92,8 @@ object HttpServer {
     }
 
     /** Network + token check. Returns a caller label, or null after responding with an error. */
-    private suspend fun PipelineContext<Unit, ApplicationCall>.guard(): String? {
-        val peer = call.request.local.remoteHost
+    private suspend fun PipelineContext<Unit, ApplicationCall>.guard(minTier: Tier = Tier.OBSERVE): String? {
+        val peer = call.request.local.remoteAddress
         if (!Net.isAllowedPeer(peer)) {
             AuditLog.add("REJECTED non-tailscale peer $peer")
             call.respondText("forbidden: only Tailscale peers allowed (toggle in app)", status = HttpStatusCode.Forbidden)
@@ -103,13 +106,18 @@ object HttpServer {
             call.respondText("unauthorized", status = HttpStatusCode.Unauthorized)
             return null
         }
+        if (Settings.tier.level < minTier.level) {
+            call.respondText("forbidden: needs tier $minTier, device is set to ${Settings.tier}", status = HttpStatusCode.Forbidden)
+            return null
+        }
         return peer
     }
 
     private suspend fun PipelineContext<Unit, ApplicationCall>.upload() {
-        val caller = guard() ?: return
+        val caller = guard(Tier.INSTALL) ?: return
         val q = call.request.queryParameters
-        val name = (call.parameters["name"] ?: q["name"] ?: "upload-${System.currentTimeMillis()}.apk").replace(Regex("[^A-Za-z0-9._-]"), "_")
+        val name = (call.parameters["name"] ?: q["name"] ?: "upload-${System.currentTimeMillis()}.apk").replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifEmpty { "upload.bin" }
+        Installer.pruneUploads()
         val f = File(Installer.uploadsDir(), name)
         withContext(Dispatchers.IO) { call.receiveStream().use { i -> f.outputStream().use { i.copyTo(it) } } }
         val out = JSONObject().put("path", f.absolutePath).put("bytes", f.length())
@@ -134,7 +142,7 @@ object HttpServer {
     }
 
     private suspend fun PipelineContext<Unit, ApplicationCall>.download() {
-        guard() ?: return
+        guard(Tier.INSTALL) ?: return
         val path = call.request.queryParameters["path"] ?: return call.respondText("path required", status = HttpStatusCode.BadRequest)
         val f = File(path)
         call.response.header("Content-Disposition", "attachment; filename=\"${f.name}\"")

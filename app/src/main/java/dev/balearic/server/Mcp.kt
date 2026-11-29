@@ -22,6 +22,12 @@ Run animations(enabled=false) once for stable UI tests. If something needs a hum
     /** Returns the JSON response body, or null for notifications (HTTP 202). */
     suspend fun handle(body: String, caller: String): String? {
         val trimmed = body.trim()
+        try {
+            if (trimmed.startsWith("[")) JSONArray(trimmed) else JSONObject(trimmed)
+        } catch (e: Exception) {
+            return JSONObject().put("jsonrpc", "2.0").put("id", JSONObject.NULL)
+                .put("error", JSONObject().put("code", -32700).put("message", "parse error: ${e.message}")).toString()
+        }
         if (trimmed.startsWith("[")) {
             val arr = JSONArray(trimmed)
             val out = JSONArray()

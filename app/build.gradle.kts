@@ -11,7 +11,7 @@ android {
         applicationId = "dev.balearic"
         minSdk = 30          // Android 11+: wireless debugging, a11y screenshots
         targetSdk = 34
-        versionCode = 1
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
     }
 
@@ -20,12 +20,23 @@ android {
         buildConfig = true
     }
 
+    signingConfigs {
+        // PUBLIC key, committed on purpose: it only makes every build (CI or local)
+        // install as an update over the previous one, keeping Shizuku/a11y grants.
+        // It is not a secret and proves nothing about who built the APK.
+        create("shared") {
+            storeFile = file("public-signing.jks")
+            storePassword = "balearic"
+            keyAlias = "balearic"
+            keyPassword = "balearic"
+        }
+    }
+
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("shared") }
         release {
             isMinifyEnabled = false
-            // Signed with the debug key so CI artifacts install without a keystore.
-            // Swap in your own signingConfig if you distribute this.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("shared")
         }
     }
 

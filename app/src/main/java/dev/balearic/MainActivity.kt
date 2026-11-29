@@ -35,6 +35,8 @@ class MainActivity : Activity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private lateinit var status: TextView
     private lateinit var log: TextView
+    private lateinit var report: TextView
+    private lateinit var next: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,6 +50,8 @@ class MainActivity : Activity() {
 
         status = TextView(this).apply { typeface = Typeface.MONOSPACE; textSize = 13f; setPadding(0, pad, 0, 0) }
         col.addView(status)
+        next = TextView(this).apply { textSize = 15f; setTypeface(null, Typeface.BOLD); setPadding(0, pad / 2, 0, 0) }
+        col.addView(next)
 
         header("Setup")
         button("1. Start server") { if (android.os.Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1); BalearicService.start(this); refreshSoon() }
@@ -56,15 +60,17 @@ class MainActivity : Activity() {
                 toast("Shizuku isn't running. Open Shizuku and start it via Wireless debugging.")
                 packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.let { startActivity(it) }
                     ?: startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-            } else Shell.requestPermission()
+            } else if (Shell.hasPermission()) toast("Already authorized") else Shell.requestPermission()
         }
         button("3. Auto-setup (needs Shizuku)") {
             scope.launch {
-                val report = withContext(Dispatchers.Default) { AutoSetup.run() }
-                log.text = report
+                report.text = "Running…"
+                report.text = withContext(Dispatchers.Default) { AutoSetup.run() }
                 refreshSoon()
             }
         }
+        report = TextView(this).apply { typeface = Typeface.MONOSPACE; textSize = 11f }
+        col.addView(report)
         button("Manual: open Accessibility settings") { startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         button("Manual: ignore battery optimization") {
             val pm = getSystemService(PowerManager::class.java)
@@ -95,14 +101,15 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, c -> Settings.autostart = c }
         })
         button("Regenerate token (disconnects agents)") { Settings.regenerateToken(); refreshSoon(); toast("New token generated") }
-        button("STOP server (kill switch)") { BalearicService.stop(this); refreshSoon() }
+        button("STOP server (kill switch)") { BalearicService.stop(this); toast("Stopped. Agents are cut off until you tap Start."); refreshSoon() }
 
         header("Recent agent activity")
         log = TextView(this).apply { typeface = Typeface.MONOSPACE; textSize = 11f }
         col.addView(log)
 
         setContentView(ScrollView(this).apply { addView(col) })
-        if (Settings.autostart && !BalearicService.running) BalearicService.start(this)
+        // Respect the kill switch: only auto-start if the human didn't stop it.
+        if (Settings.autostart && Settings.enabled && !BalearicService.running) BalearicService.start(this)
     }
 
     private fun baseUrl() = "http://${Net.tailscaleIp() ?: Net.addresses().firstOrNull()?.substringBefore(' ') ?: "PHONE_IP"}:${Settings.port}"
@@ -145,7 +152,15 @@ class MainActivity : Activity() {
             append("  URL      ${baseUrl()}/mcp\n")
             append("  Token    ${Settings.token.take(6)}…  (copy below)\n")
         }
-        if (!log.text.startsWith("✓") && !log.text.startsWith("✗")) log.text = AuditLog.recent(25).reversed().joinToString("\n")
+        next.text = when {
+            !HttpServer.running -> "Next: tap “Start server”."
+            ts == null -> "Next: open the Tailscale app and connect."
+            sh == "Shizuku not running" -> "Next: start Shizuku (Wireless debugging), then come back."
+            sh == "Shizuku permission not granted" -> "Next: tap “Authorize in Shizuku”."
+            !a11y -> "Next: tap “Auto-setup”."
+            else -> "Ready. Copy a connect snippet below into your agent."
+        }
+        log.text = AuditLog.recent(25).reversed().joinToString("\n").ifEmpty { "(no agent activity yet)" }
     }
 
     override fun onResume() { super.onResume(); ui.post(tick) }

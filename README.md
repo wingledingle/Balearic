@@ -17,6 +17,7 @@ Apache-2.0. Dependencies are Apache-2.0 or MIT (see `NOTICE`).
 ## 1. Get the APK
 
 - **From CI:** open GitHub → Actions → latest `build` run → download the `balearic-apk` artifact, unzip it on the phone, and install `app-release.apk`. Pushing a `v*` tag also attaches the APK to a GitHub Release.
+- Every build is signed with the same public test key (`app/public-signing.jks`), so new builds install as updates and keep your setup. The key is deliberately public; don't use it to sign anything you publish.
 - **Build it yourself:** `./gradlew assembleRelease` → `app/build/outputs/apk/release/app-release.apk`
 
 ## 2. One-time phone setup (about 10 minutes, Android 11+; tested target is Android 14)
@@ -74,6 +75,7 @@ The cloud environment's network allowlist must include `pkgs.tailscale.com`, `co
 ## 4. The agent CLI (`tools/balearic.py`, Python standard library only)
 
 ```bash
+alias balearic="python3 $PWD/tools/balearic.py"   # Windows: doskey balearic=python %CD%\tools\balearic.py $*
 balearic install app/build/outputs/apk/debug/app-debug.apk --launch
 balearic tree                      # what's on screen
 balearic tap 12                    # tap element [12]
@@ -114,7 +116,7 @@ HTTP endpoints:
 - **Tailscale-only** (on by default): only connections from `100.64.0.0/10` and localhost are accepted.
 - **Bearer token** on every endpoint, compared in constant time. *Regenerate token* disconnects every agent.
 - **Permission tier** selector: each tool above the chosen tier is hidden and refused.
-- **Kill switch**: the *STOP* button in the persistent notification shuts the server down.
+- **Kill switch**: the *STOP* button in the notification (or in the app) shuts the server down, and it stays off, even across reboots, until you tap *Start server*.
 - **Audit log**: every call and every rejected request is recorded, viewable in the app and at `/api/audit`.
 
 ## Reliability features (unattended use)

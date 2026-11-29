@@ -7,7 +7,7 @@ import dev.balearic.a11y.AgentAccessibilityService
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        if (!Settings.autostart) return
+        if (!Settings.autostart || !Settings.enabled) return
         if (BalearicService.hasSecureSettings(ctx)) {
             AgentAccessibilityService.enableViaSecureSettings(ctx)
             // Re-enable wireless debugging so Shizuku's "start on boot" can bring the shell back.

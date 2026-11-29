@@ -34,6 +34,7 @@ class BalearicService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             AuditLog.add("kill switch: stopped from notification")
+            Settings.enabled = false
             stopSelf()
             return START_NOT_STICKY
         }
@@ -45,7 +46,8 @@ class BalearicService : Service() {
             wifi = (applicationContext.getSystemService(WIFI_SERVICE) as WifiManager)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "balearic:wifi").apply { acquire() }
         }
-        runCatching { HttpServer.start() }.onFailure { AuditLog.add("server start failed: $it") }
+        // Off the main thread: binding sockets there can trip StrictMode's network check.
+        scope.launch(Dispatchers.IO) { runCatching { HttpServer.start() }.onFailure { AuditLog.add("server start failed: $it") } }
         if (scope.coroutineContext[kotlinx.coroutines.Job]?.children?.none() != false) scope.launch { watchdog() }
         running = true
         return START_STICKY
@@ -58,7 +60,13 @@ class BalearicService : Service() {
             if (AgentAccessibilityService.instance == null && hasSecureSettings(this)) {
                 AgentAccessibilityService.enableViaSecureSettings(this)
             }
+            // Shizuku died (reboot / Wi-Fi change): turn wireless debugging back on so it can restart.
+            if (!Shell.binderAlive() && hasSecureSettings(this)) {
+                runCatching { android.provider.Settings.Global.putInt(contentResolver, "adb_wifi_enabled", 1) }
+            }
             if (!HttpServer.running) runCatching { HttpServer.start() }
+            // Keep the notification's address/tier current.
+            runCatching { getSystemService(android.app.NotificationManager::class.java).notify(1, notification()) }
             delay(30_000)
         }
     }
@@ -82,7 +90,7 @@ class BalearicService : Service() {
     override fun onDestroy() {
         running = false
         scope.cancel()
-        HttpServer.stop()
+        Thread { HttpServer.stop() }.start()
         runCatching { wake?.release() }
         runCatching { wifi?.release() }
         super.onDestroy()
@@ -93,8 +101,15 @@ class BalearicService : Service() {
         private const val CH = "server"
         @Volatile var running = false
 
-        fun start(ctx: Context) = ctx.startForegroundService(Intent(ctx, BalearicService::class.java))
-        fun stop(ctx: Context) = ctx.stopService(Intent(ctx, BalearicService::class.java))
+        fun start(ctx: Context) {
+            Settings.enabled = true
+            ctx.startForegroundService(Intent(ctx, BalearicService::class.java))
+        }
+
+        fun stop(ctx: Context) {
+            Settings.enabled = false
+            ctx.stopService(Intent(ctx, BalearicService::class.java))
+        }
 
         fun hasSecureSettings(ctx: Context) =
             ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED

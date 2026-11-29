@@ -17,10 +17,19 @@ import java.net.URL
 object Installer {
     fun uploadsDir(): File = File(App.ctx.cacheDir, "uploads").apply { mkdirs() }
 
+    /** Keep the cache from filling the phone: drop uploads older than 1h, keep the newest 3. */
+    fun pruneUploads() {
+        val files = uploadsDir().listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        val cutoff = System.currentTimeMillis() - 3_600_000
+        files.drop(3).forEach { it.delete() }
+        files.take(3).filter { it.lastModified() < cutoff }.forEach { it.delete() }
+    }
+
     fun packageOf(apk: File): String? =
         App.ctx.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName
 
     suspend fun download(url: String): File = withContext(Dispatchers.IO) {
+        pruneUploads()
         val f = File(uploadsDir(), "dl-${System.currentTimeMillis()}.apk")
         var u = URL(url)
         repeat(6) {

@@ -33,6 +33,10 @@ PROXY = os.environ.get("BALEARIC_PROXY", "")
 _opener = urllib.request.build_opener(urllib.request.ProxyHandler({"http": PROXY, "https": PROXY} if PROXY else {}))
 
 
+class Unreachable(Exception):
+    pass
+
+
 def die(msg, code=1):
     print(msg, file=sys.stderr)
     sys.exit(code)
@@ -50,8 +54,8 @@ def req(method, path, data=None, ctype="application/json", timeout=900):
             return resp.status, resp.read()
     except urllib.error.HTTPError as e:
         return e.code, e.read()
-    except urllib.error.URLError as e:
-        die(f"cannot reach phone at {URL}: {e.reason}. Is Tailscale up on both ends and the Balearic server running?")
+    except (urllib.error.URLError, OSError) as e:
+        raise Unreachable(f"cannot reach phone at {URL}: {e.reason}. Is Tailscale up on both ends and the Balearic server running?")
 
 
 def call(tool, args=None):
@@ -87,7 +91,13 @@ def mcp_bridge():
             msg = json.loads(line)
         except ValueError:
             continue
-        status, body = req("POST", "/mcp", line.encode())
+        try:
+            status, body = req("POST", "/mcp", line.encode())
+        except Unreachable as e:  # keep the bridge alive; the phone may come back
+            if isinstance(msg, dict) and "id" in msg:
+                sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": str(e)}}) + "\n")
+                sys.stdout.flush()
+            continue
         if status == 202 or not body:
             continue
         if status >= 400 and isinstance(msg, dict) and "id" in msg:
@@ -164,4 +174,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    try:
+        main(sys.argv[1:])
+    except Unreachable as e:
+        die(str(e))

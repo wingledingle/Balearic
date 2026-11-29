@@ -63,7 +63,11 @@ object ToolDefs {
         "power_dialog" to AccessibilityService.GLOBAL_ACTION_POWER_DIALOG,
         "lock" to AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN,
     )
-    private val KEY_ALIASES = mapOf("backspace" to "DEL", "delete" to "FORWARD_DEL", "esc" to "ESCAPE", "return" to "ENTER")
+    private val KEY_ALIASES = mapOf(
+        "backspace" to "DEL", "delete" to "FORWARD_DEL", "esc" to "ESCAPE", "return" to "ENTER",
+        // shell fallbacks for the global keys when accessibility is off
+        "recents" to "APP_SWITCH", "notifications" to "NOTIFICATION", "lock" to "SLEEP", "power_dialog" to "POWER",
+    )
 
     suspend fun wakeIfNeeded() {
         val pm = App.ctx.getSystemService(PowerManager::class.java)
@@ -102,7 +106,7 @@ object ToolDefs {
         }
 
         tool("ui_tree", Tier.OBSERVE, "Compact accessibility tree of everything on screen: [id] Class \"text\" #view_id @(centerX,centerY) WxH {flags}. Ids are valid until the next ui_tree/action.",
-            bool("all", "Include non-interactive layout nodes too (default false)")) { a ->
+            bool("all", "Include non-interactive layout nodes and the status/navigation bars (default false)")) { a ->
             wakeIfNeeded()
             ToolResult.text(UiTree.snapshot(Device.requireA11y(), a.optBoolean("all", false)))
         }
@@ -288,9 +292,12 @@ object ToolDefs {
             val f = when {
                 a.optString("url").isNotEmpty() -> Installer.download(a.getString("url"))
                 a.optString("path").isNotEmpty() -> File(a.getString("path")).let { src ->
-                    if (src.canRead()) src else File(Installer.uploadsDir(), "copy.apk").also { dst ->
-                        val r = Shell.run("cat ${q(src.path)}", mergeStderr = false, maxBytes = 512 shl 20)
-                        if (!r.ok) throw ToolError("cannot read ${src.path}"); dst.writeBytes(r.bytes)
+                    if (src.canRead()) src else {
+                        // Not readable by the app (e.g. /data/local/tmp): let the shell install it in place.
+                        val flags = "-r -t -d" + if (a.optBoolean("grant", true)) " -g" else ""
+                        val r = Shell.run("pm install $flags ${q(src.path)}", timeoutMs = 240_000)
+                        return@tool if (r.text.contains("Success")) ToolResult.text("Installed ${src.path}: ${r.text.trim()}")
+                        else ToolResult.error("pm install failed (exit ${r.code}): ${r.text.trim()}")
                     }
                 }
                 else -> throw ToolError("give 'url' or 'path'")
@@ -323,6 +330,7 @@ object ToolDefs {
             if (a.optBoolean("clear")) { Shell.run("logcat -c"); return@tool ToolResult.text("log cleared") }
             val n = a.optInt("lines", 300).coerceIn(1, 5000)
             val lvl = a.optString("level", "V").ifEmpty { "V" }.take(1).uppercase()
+            if (lvl !in setOf("V", "D", "I", "W", "E", "F")) throw ToolError("level must be one of V D I W E F")
             var cmd = "logcat -d -v threadtime"
             var note = ""
             val p = a.optString("package")
@@ -330,8 +338,8 @@ object ToolDefs {
                 if (!PKG_RE.matches(p)) throw ToolError("invalid package")
                 val pid = Shell.run("pidof $p").text.trim().split(" ").firstOrNull()?.takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
                 if (pid != null) cmd += " --pid=$pid" else note = "($p not running; showing lines that mention it)\n"
-                cmd += " *:$lvl" + if (pid == null) " | grep -F ${q(p)}" else ""
-            } else cmd += " *:$lvl"
+                cmd += " '*:$lvl'" + if (pid == null) " | grep -F ${q(p)}" else ""
+            } else cmd += " '*:$lvl'"
             a.optString("grep").takeIf { it.isNotEmpty() }?.let { cmd += " | grep -i -E ${q(it)}" }
             cmd += " | tail -n $n"
             ToolResult.text(note + Shell.run(cmd, timeoutMs = 20_000).text.ifBlank { "(no matching log lines)" })
@@ -342,7 +350,7 @@ object ToolDefs {
             val p = a.optString("package")
             val crash = Shell.run("logcat -d -b crash -v threadtime -t 3000", timeoutMs = 20_000).text
             val blocks = crash.split(Regex("(?=^.*(FATAL EXCEPTION|\\*\\*\\* \\*\\*\\* \\*\\*\\*))", RegexOption.MULTILINE))
-                .filter { it.isNotBlank() && (p.isEmpty() || it.contains(p)) }
+                .filter { (it.contains("FATAL EXCEPTION") || it.contains("*** *** ***")) && (p.isEmpty() || it.contains(p)) }
             val anr = Shell.run("logcat -d -b main,system -v threadtime -t 8000 | grep -A 12 'ANR in' | tail -n 80", timeoutMs = 20_000).text
                 .let { if (p.isEmpty() || it.contains(p)) it else "" }
             val out = buildString {
@@ -361,12 +369,13 @@ object ToolDefs {
 
         tool("run_instrumentation", Tier.INSTALL, "Run instrumented tests (Espresso/Compose/JUnit) with `am instrument -w`.",
             str("runner", "e.g. com.example.test/androidx.test.runner.AndroidJUnitRunner"),
-            str("test_class", "Optional class or class#method"), str("extra_args", "Extra '-e key value' args"),
+            str("test_class", "Optional class or class#method"), str("extra_args", "Extra args, e.g. \"-e size small -e debug true\" (each word is quoted)"),
             int("timeout_s", "Default 900"), bool("raw", "Raw -r output"), required = listOf("runner")) { a ->
             val runner = a.reqStr("runner")
             var cmd = "am instrument -w" + if (a.optBoolean("raw")) " -r" else ""
             a.optString("test_class").takeIf { it.isNotEmpty() }?.let { cmd += " -e class ${q(it)}" }
-            a.optString("extra_args").takeIf { it.isNotEmpty() }?.let { cmd += " $it" }
+            // Quote each word so this INSTALL-tier tool can't be used to run arbitrary shell.
+            a.optString("extra_args").trim().takeIf { it.isNotEmpty() }?.let { cmd += " " + it.split(Regex("\\s+")).joinToString(" ") { w -> q(w) } }
             cmd += " ${q(runner)}"
             val r = Shell.run(cmd, timeoutMs = a.optLong("timeout_s", 900) * 1000)
             val t = tail(r.text, 30_000)

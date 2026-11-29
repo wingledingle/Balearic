@@ -42,6 +42,11 @@ object Settings {
         get() = p.getBoolean("tailscale_only", true)
         set(v) = p.edit().putBoolean("tailscale_only", v).apply()
 
+    /** False after the kill switch; nothing restarts the server until the human taps Start. */
+    var enabled: Boolean
+        get() = p.getBoolean("enabled", true)
+        set(v) = p.edit().putBoolean("enabled", v).apply()
+
     var autostart: Boolean
         get() = p.getBoolean("autostart", true)
         set(v) = p.edit().putBoolean("autostart", v).apply()

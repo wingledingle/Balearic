@@ -17,7 +17,6 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
       - name: Build APK
         run: ./gradlew assembleRelease lintRelease --no-daemon
       - name: Python CLI syntax check
