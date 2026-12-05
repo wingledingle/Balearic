@@ -31,7 +31,7 @@ XML
 
 adb shell settings put secure enabled_accessibility_services $PKG/$PKG.a11y.AgentAccessibilityService
 adb shell settings put secure accessibility_enabled 1
-adb shell am start -W -n $PKG/.MainActivity
+adb shell am start -W -n $PKG/.ui.MainActivity
 sleep 3
 adb shell screencap -p /sdcard/app-home.png && adb pull /sdcard/app-home.png "$OUT/app-home.png" || true
 
