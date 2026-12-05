@@ -64,6 +64,11 @@ object Settings {
         get() = p.getBoolean("onboarded", false)
         set(v) = p.edit().putBoolean("onboarded", v).apply()
 
+    /** Shizuku has worked on this phone before (so re-enabling wireless debugging at boot is wanted). */
+    var shizukuSeen: Boolean
+        get() = p.getBoolean("shizuku_seen", false)
+        set(v) = p.edit().putBoolean("shizuku_seen", v).apply()
+
     var autostart: Boolean
         get() = p.getBoolean("autostart", true)
         set(v) = p.edit().putBoolean("autostart", v).apply()

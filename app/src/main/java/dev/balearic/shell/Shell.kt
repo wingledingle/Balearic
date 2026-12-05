@@ -43,7 +43,10 @@ object Shell {
     private val conn = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             binding = false
-            if (binder != null && binder.pingBinder()) svc = IShellService.Stub.asInterface(binder)
+            if (binder != null && binder.pingBinder()) {
+                svc = IShellService.Stub.asInterface(binder)
+                runCatching { dev.balearic.Settings.shizukuSeen = true }
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {

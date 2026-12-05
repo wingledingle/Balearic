@@ -19,7 +19,15 @@ object UiTree {
 
     private const val MAX_ELEMENTS = 400
 
+    /** Retries once if the screen was mid-transition and exposed nothing. */
     fun snapshot(svc: AgentAccessibilityService, all: Boolean = false): String {
+        val first = snapshotOnce(svc, all)
+        if (last.isNotEmpty()) return first
+        Thread.sleep(600)
+        return snapshotOnce(svc, all)
+    }
+
+    private fun snapshotOnce(svc: AgentAccessibilityService, all: Boolean): String {
         val sb = StringBuilder()
         val map = LinkedHashMap<Int, Element>()
         var counter = 0

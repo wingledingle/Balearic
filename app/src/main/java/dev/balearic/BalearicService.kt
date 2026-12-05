@@ -61,10 +61,6 @@ class BalearicService : Service() {
             if (AgentAccessibilityService.instance == null && hasSecureSettings(this)) {
                 AgentAccessibilityService.enableViaSecureSettings(this)
             }
-            // Shizuku died (reboot / Wi-Fi change): turn wireless debugging back on so it can restart.
-            if (!Shell.binderAlive() && hasSecureSettings(this)) {
-                runCatching { android.provider.Settings.Global.putInt(contentResolver, "adb_wifi_enabled", 1) }
-            }
             if (!HttpServer.running) runCatching { HttpServer.start() }
             // Keep the notification's address/tier current.
             runCatching { getSystemService(android.app.NotificationManager::class.java).notify(1, notification()) }

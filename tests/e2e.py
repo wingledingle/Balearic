@@ -121,13 +121,16 @@ def t_mcp_tool_call():
 
 
 def t_ui_tree():
-    tool("key", {"key": "home", "observe": "none"})
-    time.sleep(1.5)
+    # Balearic's own Compose UI must be readable (it's in front at this point).
     status, r = tool("ui_tree")
     t = text_of(r)
-    assert status == 200 and "[1]" in t, t[:500]
-    with open(os.path.join(OUT, "home-tree.txt"), "w") as f:
+    with open(os.path.join(OUT, "app-tree.txt"), "w") as f:
         f.write(t)
+    assert status == 200 and "Setup" in t and "[1]" in t, t[:500]
+    status, r = tool("key", {"key": "home"})
+    assert status == 200, text_of(r)
+    _, r = tool("current_app")
+    assert "dev.balearic" not in text_of(r), "home key did not leave the app: " + text_of(r)
 
 
 def t_screenshot():
@@ -147,8 +150,11 @@ def t_launch_and_navigate():
     assert status == 200, text_of(r)[:400]
     _, r = tool("current_app")
     assert "com.android.settings" in text_of(r), text_of(r)
-    status, r = tool("tap", {"text": "Display"})
+    status, r = tool("tap", {"text": "Apps"})
     assert status == 200, text_of(r)[:400]
+    _, r = tool("ui_tree")
+    with open(os.path.join(OUT, "settings-apps-tree.txt"), "w") as f:
+        f.write(text_of(r))
     status, r = tool("key", {"key": "back"})
     assert status == 200, text_of(r)
 
