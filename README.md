@@ -1,6 +1,6 @@
 # Balearic
 
-Turn a spare Android phone into a test device that **any AI agent** (Claude, GPT, Gemini, or anything that speaks MCP or HTTP) can drive with no emulator: it can see the screen, tap, type, install APKs, read logs and crashes, run instrumented tests, and stress-test apps.
+Turn an Android phone into a test device that AI coding agents (Claude Code, Codex, OpenCode, Cursor, or anything that speaks MCP or HTTP) can drive instead of an emulator. Agents can see the screen, tap and type, install the APKs they build, read logs and crashes, run instrumented tests and stress-test apps.
 
 ```
 Agent (cloud or PC) ──MCP/HTTP over Tailscale──▶ Balearic app on the phone
@@ -10,7 +10,9 @@ Agent (cloud or PC) ──MCP/HTTP over Tailscale──▶ Balearic app on the p
 
 Apache-2.0. Dependencies are Apache-2.0 or MIT (see `NOTICE`).
 
-> ⚠️ **Use a dedicated device.** Anyone holding the token can control the phone at adb level. Don't sign in to personal accounts, don't keep a SIM with billing in it, and don't install banking apps on it.
+> ⚠️ **A spare phone is safest.** Anything on screen is visible to the agent, and agents can be misled by text they read. *Protect my files* (on by default) keeps agents out of your personal files and apps, but back up anything you care about, and keep banking and payment apps off the phone.
+
+**Works with:** coding agents that run on your computer or in a cloud container that can join your Tailscale network. **Doesn't work yet with** the ChatGPT and Claude chat apps, because their connectors run on OpenAI's and Anthropic's servers, which can't reach a private network.
 
 ---
 
@@ -22,24 +24,26 @@ Apache-2.0. Dependencies are Apache-2.0 or MIT (see `NOTICE`).
 
 ## 2. One-time phone setup (about 10 minutes, Android 11+; tested target is Android 14)
 
-1. **Factory-reset** the phone if it has personal data on it. Skip the Google account, or use a throwaway one.
+1. **Back up** anything you care about on the phone. Wiping it is optional; *Protect my files* is on by default.
 2. **Turn on developer options:** Settings → About phone → tap *Build number* 7 times. Then in Settings → System → Developer options, turn on **Wireless debugging**.
 3. **Install [Tailscale](https://play.google.com/store/apps/details?id=com.tailscale.ipn)** and sign in to your tailnet. Then go to Settings → Network → VPN → Tailscale → turn on **Always-on VPN**.
 4. **Install [Shizuku](https://github.com/RikkaApps/Shizuku/releases)** (Apache-2.0) and start it with *Pairing / Wireless debugging*. Follow its on-screen steps; it pairs with the phone itself, so no computer is needed.
    - In Shizuku's settings, turn on **Start on boot (wireless debugging)** so it comes back after reboots.
-5. **Install Balearic** (enable "Install unknown apps" for your browser or file manager when Android asks), then open it and tap the buttons in order:
-   1. **Start server**: allow notifications.
-   2. **Authorize in Shizuku**: tap *Allow*.
-   3. **Auto-setup**: grants Balearic the permissions it needs, enables its accessibility service, keeps the screen awake while charging, and exempts it from battery optimisation.
+5. **Install Balearic** (enable "Install unknown apps" for your browser or file manager when Android asks). Open it, read and accept the first-run screen, then work through the **Setup** checklist on the Status tab. Each row has a button for its step:
+   1. **Server running**: allow notifications when asked.
+   2. **Tailscale connected**: opens Tailscale.
+   3. **Shizuku running**: opens Shizuku.
+   4. **Balearic authorized in Shizuku**: tap *Allow* in the prompt.
+   5. **Screen control enabled**: *Auto-setup* grants Balearic its permissions, enables its accessibility service, keeps the screen awake while charging and exempts it from battery optimisation.
 
    If Auto-setup can't enable accessibility, enable it manually: Settings → Accessibility → Balearic. If the toggle is greyed out, go to App info → Balearic → ⋮ → *Allow restricted settings* and try again.
-6. Remove the screen lock (Settings → Security → Screen lock → None), and leave the phone **plugged in**.
+6. For unattended use, leave the phone **plugged in** and remove the screen lock (Settings → Security → Screen lock → None). If the phone has personal data, keep the lock and accept that you'll unlock it before agents start. Turn on your phone's charge limit or battery-protection setting if it has one, so it isn't held at 100% around the clock.
 
-All four status lines in the app should now show ✓.
+When every row is ticked, the Status tab says **Ready for agents**.
 
 ## 3. Connect an agent
 
-The app has copy buttons for every snippet below, with your IP and token already filled in.
+The app's **Connect** tab has every snippet below with your address and token filled in, plus Copy and Share buttons.
 
 **Claude Code (on a PC that's on your tailnet):**
 ```bash
@@ -57,7 +61,20 @@ For clients that only support stdio:
     "env": { "BALEARIC_URL": "http://100.x.y.z:8765", "BALEARIC_TOKEN": "<token>" } } } }
 ```
 
-**ChatGPT / OpenAI Agents / Gemini CLI:** add it as a remote MCP server using the same URL and header. Anything without MCP can use plain REST:
+**Codex CLI** (`~/.codex/config.toml`, then `export BALEARIC_TOKEN=<token>`):
+```toml
+[mcp_servers.balearic]
+url = "http://100.x.y.z:8765/mcp"
+bearer_token_env_var = "BALEARIC_TOKEN"
+```
+
+**OpenCode** (`opencode.json`):
+```json
+{ "mcp": { "balearic": { "type": "remote", "url": "http://100.x.y.z:8765/mcp",
+    "headers": { "Authorization": "Bearer <token>" }, "enabled": true } } }
+```
+
+**Gemini CLI and other MCP clients:** add it as a remote (HTTP) MCP server with the same URL and header. Anything without MCP can use plain REST:
 ```bash
 curl -H "Authorization: Bearer $T" http://100.x.y.z:8765/api/tools                      # list tools
 curl -H "Authorization: Bearer $T" -d '{}' http://100.x.y.z:8765/api/tools/ui_tree      # call a tool
@@ -83,8 +100,8 @@ balearic screenshot shot.jpg --grid
 balearic logs com.example.app
 balearic crashes com.example.app
 balearic call type_text '{"text":"hello","submit":true}'
-balearic push local.db /sdcard/Download/local.db
-balearic pull /sdcard/Download/report.txt report.txt
+balearic push local.db /sdcard/Balearic/local.db
+balearic pull /sdcard/Balearic/report.txt report.txt
 balearic audit
 ```
 
@@ -132,7 +149,8 @@ HTTP endpoints:
 - **After a reboot, if Shizuku's start-on-boot fails** (for example because the phone isn't on Wi-Fi), shell-level tools return a clear error until you restart Shizuku by hand. Observe and Interact tools keep working through accessibility.
 - **Secure windows** (`FLAG_SECURE`, DRM video) screenshot as black or fail. That's Android policy.
 - **Games, canvases and some WebViews** expose no accessibility tree. Agents should use `screenshot` with `grid=true` and tap by coordinates.
-- **One phone serves one agent at a time.** Agents running in parallel will fight over the screen.
+- **One phone, one agent at a time.** Screen actions are serialized so two agents can't interleave taps, but they'll still be working on the same screen.
+- **Chat apps:** ChatGPT and Claude chat connectors can't reach a private Tailscale address (see top).
 
 ## Repository layout
 
@@ -142,7 +160,20 @@ app/                 Android app (Kotlin, minSdk 30, targetSdk 34)
   …/shell/           Shizuku user service (runs as shell uid) + client
   …/tools/           tool definitions, installer, device helpers
   …/server/          Ktor HTTP server, MCP JSON-RPC handler
+  …/ui/              Jetpack Compose app (status, connect, activity, settings)
 tools/balearic.py    agent-side CLI + stdio MCP bridge
 tools/cloud-tailscale.sh   joins a cloud container to your tailnet
 docs/AGENT_GUIDE.md  paste into your app repos' CLAUDE.md / AGENTS.md
+tests/               CLI tests + emulator end-to-end test
+scripts/e2e.sh       runs the e2e test against any adb-connected device
 ```
+
+## Development
+
+```bash
+./gradlew assembleDebug testDebugUnitTest lintRelease      # build, unit tests, lint
+python3 -m unittest discover -s tests -p 'test_*.py'       # CLI tests
+bash scripts/e2e.sh                                        # end-to-end on a connected emulator/device
+```
+
+CI runs all of the above on every push, including the end-to-end test on an Android 14 emulator. Screenshots and logs from that run are attached as the `e2e-results` artifact.
