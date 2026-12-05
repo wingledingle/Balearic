@@ -4,6 +4,9 @@ import dev.balearic.AuditLog
 import dev.balearic.Settings
 import dev.balearic.Tier
 import dev.balearic.shell.ShellUnavailable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -62,6 +65,9 @@ fun JSONObject.optIntOrNull(k: String): Int? = if (has(k) && !isNull(k)) optInt(
 object Tools {
     private val all = LinkedHashMap<String, Tool>()
 
+    /** Screen-changing tools run one at a time so two agents can't interleave taps. */
+    private val screenLock = Mutex()
+
     fun register(t: Tool) { all[t.name] = t }
 
     fun tool(
@@ -83,8 +89,12 @@ object Tools {
             return ToolResult.error("tool '$name' needs tier ${t.tier}; device is set to ${Settings.tier}. Ask the human to raise it in the Balearic app.")
         }
         val started = System.currentTimeMillis()
+        AuditLog.lastAgentCallAt = started
         val r = try {
-            t.handler(args)
+            if (t.tier == Tier.INTERACT) {
+                withTimeoutOrNull(60_000) { screenLock.withLock { t.handler(args) } }
+                    ?: ToolResult.error("the screen is busy with another agent's action; retry in a moment")
+            } else t.handler(args)
         } catch (e: ToolError) {
             ToolResult.error(e.message ?: "error")
         } catch (e: ShellUnavailable) {

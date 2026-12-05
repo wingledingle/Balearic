@@ -142,6 +142,9 @@ object Shell {
         return out.toByteArray() to truncated
     }
 
-    /** Single-quote a string for sh. */
-    fun q(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+    fun q(s: String): String = shQuote(s)
 }
+
+/** Single-quote a string for sh (safe for any content). */
+fun shQuote(s: String): String = "'" + s.replace("'", "'\\''") + "'"
+

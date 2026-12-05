@@ -22,12 +22,18 @@ object Guard {
         Installer.uploadsDir().absolutePath + "/",
     )
 
+    /** Pure check, unit-tested. */
+    fun isPathAllowed(path: String, runAs: String?, roots: List<String>): Boolean {
+        if (!path.startsWith("/") || path.split('/').any { it == ".." }) return false
+        val p = File(path).normalize().path
+        if (runAs != null && (p.startsWith("/data/data/$runAs/") || p.startsWith("/data/user/0/$runAs/"))) return true
+        return roots.any { p.startsWith(it) || "$p/" == it }
+    }
+
     fun checkPath(path: String, runAs: String? = null) {
         if (!Settings.protectFiles) return
-        if (path.split('/').any { it == ".." }) throw ToolError("'..' isn't allowed in paths while Protect my files is on")
         val p = File(path).normalize().path
-        if (runAs != null && (p.startsWith("/data/data/$runAs/") || p.startsWith("/data/user/0/$runAs/"))) return
-        if (roots().none { p.startsWith(it) || "$p/" == it }) throw ToolError(
+        if (!isPathAllowed(path, runAs, roots())) throw ToolError(
             "Protect my files is on: agents may only use files under $SANDBOX, /data/local/tmp, " +
                 "or a debug app's own data (read_file with run_as). '$p' is outside that. " +
                 "If you truly need it, ask the human to turn protection off in the Balearic app."

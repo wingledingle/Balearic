@@ -8,3 +8,4 @@ captures/
 *.keystore
 *.jks
 __pycache__/
+e2e-out/

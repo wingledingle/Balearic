@@ -37,6 +37,8 @@ import java.io.File
 import java.security.MessageDigest
 
 object HttpServer {
+    private const val MAX_UPLOAD = 1L shl 30 // 1 GB
+
     @Volatile private var engine: ApplicationEngine? = null
     @Volatile var runningPort: Int = 0
         private set
@@ -122,9 +124,25 @@ object HttpServer {
             return call.respondText(e.message ?: "forbidden", status = HttpStatusCode.Forbidden)
         }
         val name = (call.parameters["name"] ?: q["name"] ?: "upload-${System.currentTimeMillis()}.apk").replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.').ifEmpty { "upload.bin" }
+        val len = call.request.header("Content-Length")?.toLongOrNull()
+        if (len != null && len > MAX_UPLOAD) return call.respondText("too large (max ${MAX_UPLOAD shr 20} MB)", status = HttpStatusCode.PayloadTooLarge)
         Installer.pruneUploads()
         val f = File(Installer.uploadsDir(), name)
-        withContext(Dispatchers.IO) { call.receiveStream().use { i -> f.outputStream().use { i.copyTo(it) } } }
+        val written = withContext(Dispatchers.IO) {
+            call.receiveStream().use { i ->
+                f.outputStream().use { o ->
+                    val buf = ByteArray(256 * 1024); var total = 0L
+                    while (true) {
+                        val n = i.read(buf); if (n < 0) break
+                        total += n
+                        if (total > MAX_UPLOAD) break
+                        o.write(buf, 0, n)
+                    }
+                    total
+                }
+            }
+        }
+        if (written > MAX_UPLOAD) { f.delete(); return call.respondText("too large", status = HttpStatusCode.PayloadTooLarge) }
         val out = JSONObject().put("path", f.absolutePath).put("bytes", f.length())
         AuditLog.add("UPLOAD $caller $name ${f.length()}B")
         try {

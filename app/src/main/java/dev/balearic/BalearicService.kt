@@ -15,6 +15,7 @@ import android.os.PowerManager
 import dev.balearic.a11y.AgentAccessibilityService
 import dev.balearic.server.HttpServer
 import dev.balearic.shell.Shell
+import dev.balearic.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -78,9 +79,12 @@ class BalearicService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val addr = Net.tailscaleIp() ?: Net.addresses().firstOrNull()?.substringBefore(' ') ?: "?"
         return Notification.Builder(this, CH)
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setContentTitle("Balearic: agents can control this phone")
-            .setContentText("$addr:${Settings.port} · tier ${Settings.tier.name}")
+            .setSmallIcon(R.drawable.ic_stat_balearic)
+            .setContentTitle(
+                if (System.currentTimeMillis() - AuditLog.lastAgentCallAt < 60_000) "An agent is using this phone"
+                else "Balearic is ready for agents"
+            )
+            .setContentText("$addr:${Settings.port} · ${Settings.tier.title}${if (Settings.protectFiles) " · files protected" else ""}")
             .setContentIntent(open)
             .setOngoing(true)
             .addAction(Notification.Action.Builder(null, "STOP (kill switch)", stop).build())

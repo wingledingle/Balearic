@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
@@ -12,12 +13,13 @@ android {
         minSdk = 30          // Android 11+: wireless debugging, a11y screenshots
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.0"
+        versionName = "0.2.0"
     }
 
     buildFeatures {
         aidl = true
         buildConfig = true
+        compose = true
     }
 
     signingConfigs {
@@ -46,6 +48,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 
+    testOptions { unitTests.isReturnDefaultValues = true }
+
     packaging {
         resources {
             excludes += setOf(
@@ -68,4 +72,18 @@ dependencies {
     implementation("io.ktor:ktor-server-cio:2.3.12")
     implementation("org.slf4j:slf4j-nop:2.0.13")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // UI: Jetpack Compose + Material 3 (Apache-2.0)
+    implementation(platform("androidx.compose:compose-bom:2024.09.03"))
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.ui:ui-tooling-preview")
+    implementation("androidx.activity:activity-compose:1.9.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.6")
+    debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Tests (not shipped)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }

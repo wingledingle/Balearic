@@ -5,11 +5,11 @@ import android.content.SharedPreferences
 import java.security.SecureRandom
 
 /** Permission tiers: each tool declares the minimum tier it needs. */
-enum class Tier(val level: Int, val label: String) {
-    OBSERVE(1, "Observe (screen + UI tree only)"),
-    INTERACT(2, "Interact (+ taps, typing, launching apps)"),
-    INSTALL(3, "Install (+ install/uninstall, logs, files, tests)"),
-    FULL(4, "Full (+ raw shell)");
+enum class Tier(val level: Int, val title: String, val description: String) {
+    OBSERVE(1, "Observe", "See the screen and read the UI. Can't touch anything."),
+    INTERACT(2, "Interact", "Also tap, type, scroll and open apps."),
+    INSTALL(3, "Install & debug", "Also install apps, read logs and crashes, run tests."),
+    FULL(4, "Full", "Also run any shell command. Off while Protect my files is on.");
 }
 
 object Settings {
@@ -58,6 +58,11 @@ object Settings {
     fun addAgentPackage(pkg: String) {
         p.edit().putStringSet("agent_packages", agentPackages + pkg).apply()
     }
+
+    /** First-run warning accepted. */
+    var onboarded: Boolean
+        get() = p.getBoolean("onboarded", false)
+        set(v) = p.edit().putBoolean("onboarded", v).apply()
 
     var autostart: Boolean
         get() = p.getBoolean("autostart", true)
